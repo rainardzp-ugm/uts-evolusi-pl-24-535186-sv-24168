@@ -1,0 +1,266 @@
+openapi: 3.0.3
+info:
+  title: Book Management API — Book Loans Extension
+  version: 1.0.0
+  description: Kontrak API untuk fitur peminjaman dan pengembalian buku pada Sistem Manajemen Buku.
+
+servers:
+  - url: http://localhost/api
+    description: Frontend Nginx Reverse Proxy
+  - url: http://localhost:8000/api
+    description: Direct Laravel Backend
+
+security:
+  - bearerAuth: []
+
+paths:
+  /loans:
+    get:
+      summary: Ambil daftar peminjaman milik pengguna yang login
+      tags:
+        - Book Loans
+      responses:
+        '200':
+          description: Daftar peminjaman berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookLoan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      summary: Pinjam buku baru
+      tags:
+        - Book Loans
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLoanRequest'
+      responses:
+        '201':
+          description: Peminjaman berhasil dibuat dan stok buku berkurang 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Buku berhasil dipinjam.
+                  data:
+                    $ref: '#/components/schemas/BookLoan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookNotFound'
+        '422':
+          description: Pelanggaran validasi input atau aturan bisnis (stok habis, maksimal 2 pinjaman aktif, atau buku sedang dipinjam)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnprocessableResponse'
+              examples:
+                outOfStock:
+                  summary: Stok buku habis
+                  value:
+                    success: false
+                    message: Stok buku habis.
+                maxLoansReached:
+                  summary: Batas maksimal 2 pinjaman aktif tercapai
+                  value:
+                    success: false
+                    message: Maksimal 2 buku dapat dipinjam secara bersamaan.
+                duplicateActiveLoan:
+                  summary: Buku yang sama masih dipinjam
+                  value:
+                    success: false
+                    message: Buku ini sedang Anda pinjam.
+
+  /loans/{id}/return:
+    post:
+      summary: Kembalikan buku yang sedang dipinjam
+      tags:
+        - Book Loans
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID peminjaman (`book_loans.id`)
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Buku berhasil dikembalikan dan stok bertambah 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message, data]
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Buku berhasil dikembalikan.
+                  data:
+                    $ref: '#/components/schemas/BookLoan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Pengguna bukan pemilik peminjaman
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                success: false
+                message: Anda tidak berhak mengembalikan peminjaman ini.
+        '404':
+          $ref: '#/components/responses/LoanNotFound'
+        '422':
+          description: Peminjaman sudah pernah dikembalikan sebelumnya
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                success: false
+                message: Buku sudah dikembalikan.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    BookSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: Clean Architecture
+        author:
+          type: string
+          example: Robert C. Martin
+        year:
+          type: integer
+          example: 2017
+        stock:
+          type: integer
+          example: 4
+
+    BookLoan:
+      type: object
+      required: [id, user_id, book_id, loan_code, borrowed_at, due_at, returned_at]
+      properties:
+        id:
+          type: integer
+          example: 10
+        user_id:
+          type: integer
+          example: 1
+        book_id:
+          type: integer
+          example: 3
+        loan_code:
+          type: string
+          example: LN-20261201-A1B2C3
+        borrowed_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        book:
+          $ref: '#/components/schemas/BookSummary'
+
+    CreateLoanRequest:
+      type: object
+      required: [book_id]
+      properties:
+        book_id:
+          type: integer
+          example: 3
+
+    ErrorMessage:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+
+    UnprocessableResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+  responses:
+    Unauthorized:
+      description: Token tidak ada atau tidak valid
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: Unauthenticated.
+    BookNotFound:
+      description: Buku tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorMessage'
+          example:
+            success: false
+            message: Buku tidak ditemukan.
+    LoanNotFound:
+      description: Data peminjaman tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorMessage'
+          example:
+            success: false
+            message: Data peminjaman tidak ditemukan.
