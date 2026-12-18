@@ -1,3 +1,22 @@
+# Rahasia dan konfigurasi lokal
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+auth.json
+
+# Dependensi dan hasil build
+node_modules/
+vendor/
+dist/
+
+# File runtime yang dibuat aplikasi
+backend/storage/framework/prometheus_metrics.json
+
+# Laporan pemindaian lokal
+trivy-*.json
+trivy-*.sarif
