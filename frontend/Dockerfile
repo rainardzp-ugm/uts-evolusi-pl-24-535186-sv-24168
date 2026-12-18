@@ -21,6 +21,11 @@ RUN npm run build-only \
 # jadi tidak butuh root maupun capability bind port <1024.
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS production-stage
 
+# Tambalan paket OS yang rilis setelah digest base image dibuat (temuan Trivy).
+# Butuh root sebentar, lalu kembali ke user nginx di bawah.
+USER root
+RUN apk upgrade --no-cache
+
 # File statis cukup dibaca; tetap milik root agar tidak bisa diubah proses nginx.
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 COPY --from=build-stage /tmp/default.conf /etc/nginx/conf.d/default.conf

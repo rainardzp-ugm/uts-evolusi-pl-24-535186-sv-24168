@@ -11,7 +11,10 @@ FROM ${COMPOSER_IMAGE} AS composer-bin
 FROM ${FRANKENPHP_IMAGE} AS base
 # install-php-extensions memasang dependensi build lalu membuangnya lagi,
 # jadi header -dev tidak tertinggal di image akhir.
-RUN install-php-extensions pdo_mysql gd zip opcache
+# apk upgrade menarik tambalan keamanan paket OS yang sudah rilis setelah
+# digest base image dibuat (ditemukan lewat Trivy).
+RUN apk upgrade --no-cache \
+    && install-php-extensions pdo_mysql gd zip opcache
 
 # ---------- vendor: composer hanya ada di stage ini ----------
 FROM base AS vendor
