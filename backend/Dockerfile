@@ -23,7 +23,13 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist \
 COPY . .
 RUN composer dump-autoload --optimize --no-dev \
     && tr -d '\r' < docker-entrypoint.sh > /tmp/entrypoint \
-    && mv /tmp/entrypoint docker-entrypoint.sh
+    && mv /tmp/entrypoint docker-entrypoint.sh \
+    # Pisahkan folder yang harus bisa ditulis supaya di stage runtime folder
+    # tersebut dibuat baru oleh COPY --chown (folder yang sudah ada tidak
+    # ikut diubah pemiliknya oleh COPY --chown).
+    && mkdir -p /writable/bootstrap \
+    && mv storage /writable/storage \
+    && mv bootstrap/cache /writable/bootstrap/cache
 
 # ---------- runtime ----------
 FROM base AS runtime
@@ -45,8 +51,8 @@ WORKDIR /app
 # Kode aplikasi milik root (hanya bisa dibaca oleh user app) ...
 COPY --from=vendor /app /app
 # ... kecuali folder yang memang harus ditulis Laravel saat runtime.
-COPY --from=vendor --chown=app:app /app/storage /app/storage
-COPY --from=vendor --chown=app:app /app/bootstrap/cache /app/bootstrap/cache
+COPY --from=vendor --chown=app:app /writable/storage /app/storage
+COPY --from=vendor --chown=app:app /writable/bootstrap/cache /app/bootstrap/cache
 
 USER app
 
