@@ -10,7 +10,7 @@
     <div class="ui-dialog__panel">
       <h2 :id="titleId" class="ui-dialog__title">{{ title }}</h2>
       <div :id="descId" class="ui-dialog__body"><slot /></div>
-      <div class="ui-dialog__actions"><slot name="actions" /></div>
+      <div v-if="$slots.actions" class="ui-dialog__actions"><slot name="actions" /></div>
     </div>
   </dialog>
 </template>
