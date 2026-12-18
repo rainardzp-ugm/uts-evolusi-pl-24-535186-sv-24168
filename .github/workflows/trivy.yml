@@ -1,0 +1,72 @@
+name: Trivy Security Scan
+
+# Berjalan setiap push dan terjadwal mingguan (Senin 01:00 UTC / 08:00 WIB),
+# karena CVE baru bisa muncul walaupun kode tidak berubah.
+on:
+  push:
+    branches: ["**"]
+  schedule:
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_VERSION: v0.77.0
+  # Hanya temuan yang serius dan yang sudah punya tambalan. Lubang tanpa
+  # tambalan tidak bisa diperbaiki hari ini, jadi tidak boleh memblokir build.
+  SEVERITY: CRITICAL,HIGH
+
+jobs:
+  repo:
+    name: Repo (dependensi, secret, misconfig)
+    runs-on: ubuntu-latest
+    steps:
+      # Action dikunci ke commit SHA, bukan tag: tag trivy-action pernah
+      # dibajak (Maret 2026), SHA tidak bisa dipindahkan.
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: ${{ env.SEVERITY }}
+          ignore-unfixed: true
+          skip-dirs: backend/vendor,frontend/node_modules
+          format: table
+          exit-code: "1"
+
+  image:
+    name: Image ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Build image
+        run: docker build -t scan/${{ matrix.service }}:${{ github.sha }} ./${{ matrix.service }}
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: scan/${{ matrix.service }}:${{ github.sha }}
+          scanners: vuln,secret
+          severity: ${{ env.SEVERITY }}
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
