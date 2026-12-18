@@ -30,6 +30,11 @@
 
   --color-focus: #2d7a5d;
 
+  /* Dipakai di permukaan gelap (toast) dan lapisan modal */
+  --color-success-on-dark: #6fbf8f;
+  --color-danger-on-dark: #e2786e;
+  --color-overlay: rgba(31, 36, 32, 0.45);
+
   /* Tipografi */
   --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
