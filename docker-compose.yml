@@ -40,6 +40,7 @@ services:
       DB_DATABASE: ${DB_DATABASE:-uts_pl_laravel_db}
       DB_USERNAME: root
       DB_PASSWORD: ${DB_PASSWORD}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
