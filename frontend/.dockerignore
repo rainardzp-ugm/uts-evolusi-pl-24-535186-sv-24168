@@ -1,3 +1,38 @@
-node_modules/
-dist/
-.git/
+# Riwayat git dan rahasia
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+*.local
+*.pem
+*.key
+
+# Dependensi dan hasil build lokal (dibuat ulang di dalam image)
+node_modules
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+
+# File pengujian
+e2e
+src/**/__tests__
+**/*.spec.ts
+**/*.test.ts
+playwright.config.ts
+vitest.config.ts
+test-results
+playwright-report
+
+# Tidak dibutuhkan untuk build
+Dockerfile
+.dockerignore
+nginx.conf
+README.md
+.vscode
+.idea
+.editorconfig
+.oxlintrc.json
+.prettierrc.json
+eslint.config.ts
