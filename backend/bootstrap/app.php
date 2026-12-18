@@ -14,6 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(\App\Http\Middleware\PrometheusMetricsMiddleware::class);
+
+        // API tidak punya halaman login: tamu di /api/* langsung mendapat 401 JSON,
+        // bukan 500 karena route('login') tidak ada.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

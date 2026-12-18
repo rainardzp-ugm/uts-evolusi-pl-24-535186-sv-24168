@@ -32,4 +32,11 @@ class ApiAuthTest extends TestCase
 
         $response->assertStatus(401);
     }
+
+    public function test_guest_without_json_accept_header_gets_401_not_500()
+    {
+        $response = $this->get('/api/books');
+
+        $response->assertStatus(401);
+    }
 }
