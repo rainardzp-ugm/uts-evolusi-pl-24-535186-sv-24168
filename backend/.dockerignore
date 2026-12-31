@@ -1,4 +1,36 @@
-vendor/
+# Riwayat git dan rahasia
+.git
+.gitignore
+.gitattributes
 .env
-.git/
-node_modules/
+.env.*
+auth.json
+*.pem
+*.key
+
+# Dependensi (di-install ulang di dalam image)
+vendor
+node_modules
+
+# File pengujian
+tests
+phpunit.xml
+.phpunit.cache
+.phpunit.result.cache
+
+# Data runtime lokal
+storage/logs/*.log
+storage/framework/prometheus_metrics.json
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*.php
+database/*.sqlite
+
+# Tidak dibutuhkan untuk menjalankan aplikasi
+Dockerfile
+.dockerignore
+*.md
+kepl-uts-book.postman_collection.json
+.editorconfig
+.idea
+.vscode

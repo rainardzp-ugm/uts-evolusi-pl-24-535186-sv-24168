@@ -1,300 +1,265 @@
 <template>
-  <div style="max-width: 900px; margin: 30px auto; padding: 20px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-      <h2>Manajemen Data Buku & Peminjaman</h2>
-      <button @click="handleLogout" style="padding: 8px 16px; background-color: #f44336; color: white; border: none; cursor: pointer;">
-        Logout
-      </button>
-    </div>
+  <div class="page">
+    <AppHeader :email="email" :logging-out="loggingOut" @logout="handleLogout" />
 
-    <!-- Banner Notifikasi Peminjaman / Pengembalian -->
-    <div
-      v-if="statusMessage"
-      :style="{
-        padding: '10px 14px',
-        marginBottom: '16px',
-        borderRadius: '4px',
-        backgroundColor: isErrorStatus ? '#ffebee' : '#e8f5e9',
-        color: isErrorStatus ? '#c62828' : '#2e7d32',
-        border: isErrorStatus ? '1px solid #ef9a9a' : '1px solid #a5d6a7'
-      }"
-    >
-      {{ statusMessage }}
-    </div>
+    <main class="page__body">
+      <BookCatalog
+        class="page__catalog"
+        :books="books"
+        :loading="loadingBooks"
+        :error="booksError"
+        :borrowed-book-ids="borrowedBookIds"
+        :quota-full="quotaFull"
+        :pending-book-id="pendingBookId"
+        @add="openForm(null)"
+        @edit="openForm"
+        @delete="confirmDelete"
+        @borrow="borrowBook"
+        @retry="fetchBooks"
+      />
 
-    <!-- Form Tambah / Edit -->
-    <div style="background: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
-      <h3>{{ isEditing ? 'Edit Buku' : 'Tambah Buku Baru' }}</h3>
-      <form @submit.prevent="handleSubmit">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-          <input type="text" v-model="form.title" placeholder="Judul Buku" required style="padding: 8px;" />
-          <input type="text" v-model="form.author" placeholder="Penulis" required style="padding: 8px;" />
-          <input type="number" v-model="form.year" placeholder="Tahun Terbit" required style="padding: 8px;" />
-          <input type="number" v-model="form.stock" placeholder="Stok" required style="padding: 8px;" />
-        </div>
-        <button type="submit" style="padding: 8px 16px; background-color: #2196F3; color: white; border: none; cursor: pointer;">
-          {{ isEditing ? 'Perbarui' : 'Simpan' }}
-        </button>
-        <button v-if="isEditing" type="button" @click="resetForm" style="margin-left: 10px; padding: 8px 16px; background-color: #9e9e9e; color: white; border: none; cursor: pointer;">
-          Batal
-        </button>
-      </form>
-    </div>
+      <LoanPanel
+        class="page__loans"
+        :loans="loans"
+        :loading="loadingLoans"
+        :error="loansError"
+        :pending-loan-id="pendingLoanId"
+        @return="returnBook"
+        @retry="fetchLoans"
+      />
+    </main>
 
-    <!-- Tabel Data Buku -->
-    <h3>Daftar Buku</h3>
-    <table border="1" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse; margin-bottom: 30px;">
-      <thead>
-        <tr style="background-color: #eee;">
-          <th>No</th>
-          <th>Judul</th>
-          <th>Penulis</th>
-          <th>Tahun</th>
-          <th>Stok</th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-if="books.length === 0">
-          <td colspan="6" style="text-align: center;">Belum ada data buku.</td>
-        </tr>
-        <tr v-for="(book, index) in books" :key="book.id">
-          <td>{{ index + 1 }}</td>
-          <td>{{ book.title }}</td>
-          <td>{{ book.author }}</td>
-          <td>{{ book.year }}</td>
-          <td>{{ book.stock }}</td>
-          <td>
-            <button
-              @click="borrowBook(book.id)"
-              :disabled="book.stock < 1"
-              :style="{
-                marginRight: '5px',
-                background: book.stock < 1 ? '#bdbdbd' : '#4CAF50',
-                color: 'white',
-                border: 'none',
-                padding: '5px 10px',
-                cursor: book.stock < 1 ? 'not-allowed' : 'pointer'
-              }"
-            >
-              Pinjam
-            </button>
-            <button @click="editBook(book)" style="margin-right: 5px; background: #ff9800; color: white; border: none; padding: 5px 10px; cursor: pointer;">
-              Edit
-            </button>
-            <button @click="deleteBook(book.id)" style="background: #f44336; color: white; border: none; padding: 5px 10px; cursor: pointer;">
-              Hapus
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <BookFormDialog
+      :open="formOpen"
+      :book="editingBook"
+      :saving="saving"
+      :server-errors="formServerErrors"
+      :error-message="formError"
+      @close="closeForm"
+      @submit="saveBook"
+    />
 
-    <!-- Tabel Peminjaman Saya -->
-    <h3>Daftar Peminjaman Saya (Maks. 2 Aktif)</h3>
-    <table border="1" cellpadding="10" cellspacing="0" style="width: 100%; border-collapse: collapse;">
-      <thead>
-        <tr style="background-color: #eee;">
-          <th>Kode Pinjam</th>
-          <th>Judul Buku</th>
-          <th>Tanggal Pinjam</th>
-          <th>Jatuh Tempo</th>
-          <th>Status</th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-if="loans.length === 0">
-          <td colspan="6" style="text-align: center;">Belum ada riwayat peminjaman.</td>
-        </tr>
-        <tr v-for="loan in loans" :key="loan.id">
-          <td><code>{{ loan.loan_code }}</code></td>
-          <td>{{ loan.book?.title ?? `Buku #${loan.book_id}` }}</td>
-          <td>{{ formatDate(loan.borrowed_at) }}</td>
-          <td>{{ formatDate(loan.due_at) }}</td>
-          <td>
-            <span
-              :style="{
-                padding: '3px 8px',
-                borderRadius: '4px',
-                fontSize: '12px',
-                backgroundColor: loan.returned_at ? '#e0e0e0' : '#fff3e0',
-                color: loan.returned_at ? '#424242' : '#e65100'
-              }"
-            >
-              {{ loan.returned_at ? 'Dikembalikan' : 'Aktif' }}
-            </span>
-          </td>
-          <td>
-            <button
-              v-if="!loan.returned_at"
-              @click="returnBook(loan.id)"
-              style="background: #2196F3; color: white; border: none; padding: 5px 10px; cursor: pointer;"
-            >
-              Kembalikan
-            </button>
-            <span v-else style="color: #757575; font-size: 13px;">Selesai</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <UiDialog :open="!!deleting" title="Hapus buku?" @close="deleting = null">
+      <p>
+        <strong>{{ deleting?.title }}</strong> akan dihapus dari katalog beserta riwayat
+        peminjamannya. Tindakan ini tidak dapat dibatalkan.
+      </p>
+      <template #actions>
+        <UiButton :disabled="removing" @click="deleting = null">Batal</UiButton>
+        <UiButton variant="danger" :loading="removing" @click="deleteBook">
+          {{ removing ? 'Menghapus…' : 'Hapus buku' }}
+        </UiButton>
+      </template>
+    </UiDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import api from '../services/api';
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import api from '../services/api'
+import { apiFieldErrors, apiMessage, apiStatus, session } from '../services/session'
+import { UiButton, UiDialog, useToast } from '../components/ui'
+import AppHeader from '../components/books/AppHeader.vue'
+import BookCatalog from '../components/books/BookCatalog.vue'
+import BookFormDialog from '../components/books/BookFormDialog.vue'
+import LoanPanel from '../components/books/LoanPanel.vue'
+import { MAX_ACTIVE_LOANS, type Book, type BookInput, type BookLoan } from '../types/library'
 
-interface Book {
-  id: number;
-  title: string;
-  author: string;
-  year: number;
-  stock: number;
-}
+const router = useRouter()
+const toast = useToast()
+const email = session.email
 
-interface BookLoan {
-  id: number;
-  user_id: number;
-  book_id: number;
-  loan_code: string;
-  borrowed_at: string;
-  due_at: string;
-  returned_at: string | null;
-  book?: Book;
-}
+const books = ref<Book[]>([])
+const loans = ref<BookLoan[]>([])
+const loadingBooks = ref(true)
+const loadingLoans = ref(true)
+const booksError = ref('')
+const loansError = ref('')
 
-const books = ref<Book[]>([]);
-const loans = ref<BookLoan[]>([]);
-const isEditing = ref(false);
-const editingId = ref<number | null>(null);
-const statusMessage = ref('');
-const isErrorStatus = ref(false);
-const router = useRouter();
+const pendingBookId = ref<number | null>(null)
+const pendingLoanId = ref<number | null>(null)
 
-const form = ref({
-  title: '',
-  author: '',
-  year: '' as number | string,
-  stock: '' as number | string
-});
+const formOpen = ref(false)
+const editingBook = ref<Book | null>(null)
+const saving = ref(false)
+const formError = ref('')
+const formServerErrors = ref<Record<string, string>>({})
 
-const setStatus = (message: string, isError = false) => {
-  statusMessage.value = message;
-  isErrorStatus.value = isError;
-};
+const deleting = ref<Book | null>(null)
+const removing = ref(false)
+const loggingOut = ref(false)
 
-const formatDate = (isoString: string) => {
-  if (!isoString) return '-';
-  return new Date(isoString).toLocaleString('id-ID', {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  });
-};
+const activeLoans = computed(() => loans.value.filter((l) => !l.returned_at))
+const borrowedBookIds = computed(() => new Set(activeLoans.value.map((l) => l.book_id)))
+const quotaFull = computed(() => activeLoans.value.length >= MAX_ACTIVE_LOANS)
 
-const fetchBooks = async () => {
+async function fetchBooks() {
+  booksError.value = ''
   try {
-    const response = await api.get('/books');
-    books.value = response.data.data;
-  } catch (error: any) {
-    if (error.response && error.response.status === 401) {
-      router.push('/');
-    }
-  }
-};
-
-const fetchLoans = async () => {
-  try {
-    const response = await api.get('/loans');
-    loans.value = response.data.data;
-  } catch (error: any) {
-    if (error.response && error.response.status === 401) {
-      router.push('/');
-    }
-  }
-};
-
-const handleSubmit = async () => {
-  try {
-    if (isEditing.value && editingId.value) {
-      await api.put(`/books/${editingId.value}`, form.value);
-      setStatus('Data buku berhasil diperbarui.');
-    } else {
-      await api.post('/books', form.value);
-      setStatus('Buku baru berhasil ditambahkan.');
-    }
-    resetForm();
-    await fetchBooks();
+    const { data } = await api.get('/books')
+    books.value = data.data
   } catch (error) {
-    setStatus('Gagal menyimpan data buku!', true);
-  }
-};
-
-const borrowBook = async (bookId: number) => {
-  try {
-    const response = await api.post('/loans', { book_id: bookId });
-    setStatus(response.data.message || 'Buku berhasil dipinjam.');
-    await Promise.all([fetchBooks(), fetchLoans()]);
-  } catch (error: any) {
-    const message = error.response?.data?.message || 'Gagal meminjam buku.';
-    setStatus(message, true);
-  }
-};
-
-const returnBook = async (loanId: number) => {
-  try {
-    const response = await api.post(`/loans/${loanId}/return`);
-    setStatus(response.data.message || 'Buku berhasil dikembalikan.');
-    await Promise.all([fetchBooks(), fetchLoans()]);
-  } catch (error: any) {
-    const message = error.response?.data?.message || 'Gagal mengembalikan buku.';
-    setStatus(message, true);
-  }
-};
-
-const editBook = (book: Book) => {
-  isEditing.value = true;
-  editingId.value = book.id;
-  form.value = {
-    title: book.title,
-    author: book.author,
-    year: book.year,
-    stock: book.stock
-  };
-};
-
-const deleteBook = async (id: number) => {
-  if (confirm('Yakin ingin menghapus buku ini?')) {
-    try {
-      await api.delete(`/books/${id}`);
-      setStatus('Buku berhasil dihapus.');
-      await Promise.all([fetchBooks(), fetchLoans()]);
-    } catch (error) {
-      setStatus('Gagal menghapus buku!', true);
-    }
-  }
-};
-
-const resetForm = () => {
-  isEditing.value = false;
-  editingId.value = null;
-  form.value = { title: '', author: '', year: '', stock: '' };
-};
-
-const handleLogout = async () => {
-  try {
-    await api.post('/logout');
-  } catch (e) {
-    // Abaikan jika token expired
+    if (apiStatus(error) !== 401) booksError.value = apiMessage(error, 'Periksa koneksi lalu coba lagi.')
   } finally {
-    localStorage.removeItem('token');
-    router.push('/');
+    loadingBooks.value = false
   }
-};
+}
 
-onMounted(() => {
-  fetchBooks();
-  fetchLoans();
-});
+async function fetchLoans() {
+  loansError.value = ''
+  try {
+    const { data } = await api.get('/loans')
+    loans.value = data.data
+  } catch (error) {
+    if (apiStatus(error) !== 401) loansError.value = apiMessage(error, 'Pinjaman gagal dimuat.')
+  } finally {
+    loadingLoans.value = false
+  }
+}
+
+const refreshAll = () => Promise.all([fetchBooks(), fetchLoans()])
+
+async function borrowBook(book: Book) {
+  pendingBookId.value = book.id
+  try {
+    const { data } = await api.post('/loans', { book_id: book.id })
+    toast.success(data.message || `“${book.title}” berhasil dipinjam.`)
+    await refreshAll()
+  } catch (error) {
+    toast.error(apiMessage(error, 'Gagal meminjam buku.'))
+    await refreshAll()
+  } finally {
+    pendingBookId.value = null
+  }
+}
+
+async function returnBook(loan: BookLoan) {
+  pendingLoanId.value = loan.id
+  try {
+    const { data } = await api.post(`/loans/${loan.id}/return`)
+    toast.success(data.message || 'Buku berhasil dikembalikan.')
+    await refreshAll()
+  } catch (error) {
+    toast.error(apiMessage(error, 'Gagal mengembalikan buku.'))
+  } finally {
+    pendingLoanId.value = null
+  }
+}
+
+function openForm(book: Book | null) {
+  editingBook.value = book
+  formError.value = ''
+  formServerErrors.value = {}
+  formOpen.value = true
+}
+
+function closeForm() {
+  if (saving.value) return
+  formOpen.value = false
+}
+
+async function saveBook(input: BookInput) {
+  saving.value = true
+  formError.value = ''
+  formServerErrors.value = {}
+  try {
+    if (editingBook.value) {
+      await api.put(`/books/${editingBook.value.id}`, input)
+      toast.success('Perubahan buku disimpan.')
+    } else {
+      await api.post('/books', input)
+      toast.success(`“${input.title}” ditambahkan ke katalog.`)
+    }
+    formOpen.value = false
+    await fetchBooks()
+  } catch (error) {
+    if (apiStatus(error) === 422) {
+      formServerErrors.value = apiFieldErrors(error)
+    } else {
+      formError.value = apiMessage(error, 'Data buku gagal disimpan.')
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function confirmDelete(book: Book) {
+  deleting.value = book
+}
+
+async function deleteBook() {
+  if (!deleting.value) return
+  const book = deleting.value
+  removing.value = true
+  try {
+    await api.delete(`/books/${book.id}`)
+    toast.success(`“${book.title}” dihapus.`)
+    deleting.value = null
+    await refreshAll()
+  } catch (error) {
+    toast.error(apiMessage(error, 'Buku gagal dihapus.'))
+  } finally {
+    removing.value = false
+  }
+}
+
+async function handleLogout() {
+  loggingOut.value = true
+  try {
+    await api.post('/logout')
+  } catch {
+    // Token mungkin sudah tidak berlaku; sesi lokal tetap dihapus.
+  } finally {
+    session.clear()
+    loggingOut.value = false
+    await router.push({ name: 'login' })
+  }
+}
+
+onMounted(refreshAll)
 </script>
+
+<style scoped>
+.page {
+  min-height: 100vh;
+}
+
+.page__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-areas: 'catalog loans';
+  align-items: start;
+  gap: var(--space-8);
+  max-width: var(--layout-max);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) var(--space-12);
+}
+.page__catalog {
+  grid-area: catalog;
+}
+.page__loans {
+  grid-area: loans;
+  position: sticky;
+  top: var(--space-6);
+}
+
+@media (max-width: 960px) {
+  .page__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'loans'
+      'catalog';
+    gap: var(--space-6);
+  }
+  .page__loans {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .page__body {
+    padding: var(--space-5) var(--space-4) var(--space-10);
+  }
+}
+</style>

@@ -1,52 +1,154 @@
 <template>
-  <div style="max-width: 400px; margin: 50px auto; padding: 20px; border: 1px solid #ccc; border-radius: 8px;">
-    <h2>Login Sistem Buku</h2>
-    <div v-if="errorMessage" style="color: red; margin-bottom: 10px;">{{ errorMessage }}</div>
-    <form @submit.prevent="handleLogin">
-      <div style="margin-bottom: 10px;">
-        <label>Email:</label>
-        <input type="email" v-model="email" required style="width: 100%; padding: 8px; box-sizing: border-box;" />
-      </div>
-      <div style="margin-bottom: 15px;">
-        <label>Password:</label>
-        <input type="password" v-model="password" required style="width: 100%; padding: 8px; box-sizing: border-box;" />
-      </div>
-      <button type="submit" style="width: 100%; padding: 10px; background-color: #4CAF50; color: white; border: none; cursor: pointer;">
-        Login
-      </button>
-    </form>
-  </div>
+  <main class="login">
+    <section class="login__card" aria-labelledby="login-title">
+      <header class="login__header">
+        <p class="login__eyebrow">Sistem Manajemen Buku</p>
+        <h1 id="login-title" class="login__title">Masuk ke katalog</h1>
+        <p class="login__lead">Kelola koleksi, pinjam, dan kembalikan buku.</p>
+      </header>
+
+      <UiAlert v-if="expired && !errorMessage" tone="warning">
+        Sesi Anda berakhir. Silakan masuk kembali.
+      </UiAlert>
+      <UiAlert v-if="errorMessage" tone="danger">{{ errorMessage }}</UiAlert>
+
+      <form class="login__form" novalidate @submit.prevent="handleLogin">
+        <UiField
+          v-model="email"
+          label="Email"
+          type="email"
+          autocomplete="username"
+          required
+          :error="fieldErrors.email"
+          :disabled="submitting"
+        />
+        <UiField
+          v-model="password"
+          label="Password"
+          type="password"
+          autocomplete="current-password"
+          required
+          :error="fieldErrors.password"
+          :disabled="submitting"
+        />
+        <UiButton type="submit" variant="primary" :loading="submitting" class="login__submit">
+          {{ submitting ? 'Memeriksa…' : 'Masuk' }}
+        </UiButton>
+      </form>
+    </section>
+  </main>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import api from '../services/api';
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import api from '../services/api'
+import { apiFieldErrors, apiStatus, session } from '../services/session'
+import { UiAlert, UiButton, UiField } from '../components/ui'
 
-const email = ref('');
-const password = ref('');
-const errorMessage = ref('');
-const router = useRouter();
+const router = useRouter()
+const route = useRoute()
 
-const handleLogin = async () => {
-  errorMessage.value = '';
+const email = ref('')
+const password = ref('')
+const submitting = ref(false)
+const errorMessage = ref('')
+const fieldErrors = reactive<Record<string, string | undefined>>({})
+const expired = route.query.expired === '1'
+
+function validate() {
+  fieldErrors.email = email.value.trim() ? undefined : 'Email wajib diisi.'
+  fieldErrors.password = password.value ? undefined : 'Password wajib diisi.'
+  return !fieldErrors.email && !fieldErrors.password
+}
+
+async function handleLogin() {
+  errorMessage.value = ''
+  if (!validate()) return
+
+  submitting.value = true
   try {
-    const response = await api.post('/login', {
-      email: email.value,
-      password: password.value
-    });
-
-    // Simpan token ke localStorage
-    localStorage.setItem('token', response.data.access_token);
-    
-    // Redirect ke halaman kelola buku
-    router.push('/books');
-  } catch (error: any) {
-    if (error.response && error.response.status === 401) {
-      errorMessage.value = 'Email atau password salah!';
+    const { data } = await api.post('/login', {
+      email: email.value.trim(),
+      password: password.value,
+    })
+    session.start(data.access_token, email.value.trim())
+    await router.push({ name: 'books' })
+  } catch (error) {
+    const status = apiStatus(error)
+    if (status === 401) {
+      errorMessage.value = 'Email atau password salah.'
+    } else if (status === 422) {
+      Object.assign(fieldErrors, apiFieldErrors(error))
     } else {
-      errorMessage.value = 'Terjadi kesalahan pada server.';
+      errorMessage.value = 'Server tidak dapat dihubungi. Coba lagi sebentar lagi.'
     }
+    password.value = ''
+  } finally {
+    submitting.value = false
   }
-};
+}
 </script>
+
+<style scoped>
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-6) var(--space-4);
+}
+
+.login__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 400px;
+  padding: var(--space-8);
+  border: 1px solid var(--color-border);
+  border-top: 4px solid var(--color-accent);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.login__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.login__eyebrow {
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.login__title {
+  font-size: var(--text-2xl);
+}
+
+.login__lead {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.login__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.login__submit {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 480px) {
+  .login__card {
+    padding: var(--space-6);
+  }
+}
+</style>
